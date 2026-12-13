@@ -72,3 +72,25 @@ export async function sendIntroMessage(
     );
   }
 }
+
+// Replaces the "thinking..." message of a deferred interaction reply with the final text.
+// Uses the interaction token, so no bot token is needed.
+export async function editOriginalResponse(
+  applicationId: string,
+  interactionToken: string,
+  content: string,
+) {
+  const url =
+    `${DISCORD_API_ENDPOINT}/webhooks/${applicationId}/${interactionToken}/messages/@original`;
+  const response = await fetch(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ content, allowed_mentions: { parse: [] } }), // show mentions, ping nobody
+  });
+  if (!response.ok) {
+    throw new Error(
+      `Failed to edit interaction response: ${response.status} - ${await response
+        .text()}`,
+    );
+  }
+}

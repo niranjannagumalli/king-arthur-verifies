@@ -1,4 +1,7 @@
-import { GoogleSpreadsheet } from "npm:google-spreadsheet";
+import {
+  GoogleSpreadsheet,
+  type GoogleSpreadsheetRow,
+} from "npm:google-spreadsheet";
 import { JWT } from "npm:google-auth-library";
 import { CLIENT_EMAIL, PRIVATE_KEY_BASE64, SHEET_ID } from "./env.ts";
 
@@ -24,38 +27,39 @@ type UsersRowData = {
   "Short Bio (Will be visible to other members)": string;
 };
 
-async function getUserRows(): Promise<UsersRowData[]> {
+async function getUserRows(): Promise<GoogleSpreadsheetRow<UsersRowData>[]> {
   const doc = await getAuthenticatedDoc();
   const sheet = doc.sheetsByIndex[0];
   const rows = await sheet.getRows<UsersRowData>();
 
   return rows;
 }
-// Get the "Verified?" status for a specific email
-export async function getVerificationStatus(
-  email: string,
-): Promise<
-  | { verified: string; linkedin: string; bio: string }
-  | "FALSE"
-  | "Already Verified"
-> {
+export type Applicant = {
+  alreadyVerified: boolean;
+  bio: string;
+  linkedin: string;
+  // Sets "Verified?" to TRUE. Call only after the role was assigned successfully,
+  // so a failed attempt can simply be retried.
+  markVerified: () => Promise<void>;
+};
+
+// Finds the form response for an email. Returns null if the email isn't in the sheet.
+export async function findApplicant(email: string): Promise<Applicant | null> {
   const rows = await getUserRows();
   for (const row of rows) {
     if (row.get("Email Address") === email) {
-      if (row.get("Verified?") === "TRUE") {
-        return "Already Verified";
-      }
-      row.set("Verified?", "TRUE");
-      await row.save();
       return {
-        verified: "TRUE",
+        alreadyVerified: row.get("Verified?") === "TRUE",
+        bio: row.get("Short Bio (Will be visible to other members)"),
         linkedin: row.get(
           "LinkedIn Profile (Will be visible to other members)",
         ),
-        bio: row.get("Short Bio (Will be visible to other members)"),
+        markVerified: async () => {
+          row.set("Verified?", "TRUE");
+          await row.save();
+        },
       };
     }
   }
-
-  return "FALSE"; // Email not found
+  return null; // Email not found
 }
